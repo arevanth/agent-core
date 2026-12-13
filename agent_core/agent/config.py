@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from typing import Callable
 
+from pydantic import BaseModel
+
 from agent_core.llm import LLMClient
 
 
@@ -26,3 +28,5 @@ class AgentConfig:
     # For agents other agents can call: when to use this agent. The caller reads it, not this agent.
     # (A2A calls this the agent's card.)
     description: str = ""
+    # If set, run_agent returns the final answer as this model instead of text.
+    output_format: type[BaseModel] | None = None

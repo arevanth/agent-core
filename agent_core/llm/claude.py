@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 import anthropic
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from agent_core.llm.client import (
     LLMClient,
@@ -99,7 +99,7 @@ class ClaudeClient(LLMClient):
 
     @observe(name="claude", as_type="generation", capture_input=False, capture_output=False)
     def chat(self, system_prompt: str, messages: list[dict], tools: list[dict], max_tokens: int,
-             force_answer: bool = False) -> LLMResponse:
+             force_answer: bool = False, output_format: type[BaseModel] | None = None) -> LLMResponse:
         with _neutral_errors():
             response = get_client().messages.create(
                 model=self.model,
@@ -109,6 +109,9 @@ class ClaudeClient(LLMClient):
                 messages=messages,
                 tools=tools or anthropic.omit,  # omit = leave the field out when there are no tools
                 tool_choice={"type": "none"} if force_answer else anthropic.omit,
+                output_config={"format": {"type": "json_schema",
+                                          "schema": anthropic.transform_schema(output_format)}}
+                if output_format else anthropic.omit,
             )
 
         usage = _usage(response.usage)

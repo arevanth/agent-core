@@ -1,4 +1,6 @@
 """The agent loop, shared by every agent: call the model, run the tools it asks for, repeat."""
+from pydantic import BaseModel
+
 from agent_core.agent.config import AgentConfig, Tool
 from agent_core.llm import ToolCall, ToolResult
 from agent_core.tracing import langfuse, observe
@@ -23,14 +25,15 @@ WRAP_UP = ("Stop investigating now: your turn limit is used up. The tools above 
 
 
 @observe(name="agent", as_type="agent")
-def run_agent(user_message: str, config: AgentConfig) -> str | None:
-    """Run one agent until it stops asking for tools; return its final text."""
+def run_agent(user_message: str, config: AgentConfig) -> str | BaseModel | None:
+    """Run one agent until it stops asking for tools; return its final text, or, if
+    config.output_format is set, the final answer parsed into it (None if cut off)."""
     langfuse().update_current_span(name=config.version)  # e.g. "lead-v1" or "network-specialist-v1"
     llm = config.llm
     messages = [{"role": "user", "content": user_message}]
     tool_definitions = [t.definition for t in config.tools]  # what the model sees
     response = llm.chat(system_prompt=config.system_prompt, messages=messages, tools=tool_definitions,
-                        max_tokens=config.max_tokens)
+                        max_tokens=config.max_tokens, output_format=config.output_format)
     turn = 0
 
     while response.stop_reason == "tool_use" and turn < config.max_turns:
@@ -41,7 +44,7 @@ def run_agent(user_message: str, config: AgentConfig) -> str | None:
             tool_results.append(run_tool(call=call, allowed_tools=config.tools))
         messages.append(llm.tool_results_message(results=tool_results))
         response = llm.chat(system_prompt=config.system_prompt, messages=messages, tools=tool_definitions,
-                            max_tokens=config.max_tokens)
+                            max_tokens=config.max_tokens, output_format=config.output_format)
         turn = turn + 1
 
     if response.stop_reason == "tool_use":
@@ -52,9 +55,14 @@ def run_agent(user_message: str, config: AgentConfig) -> str | None:
         not_run = [ToolResult(tool_call_id=c.id, content="not run", is_error=True) for c in response.tool_calls]
         messages.append(llm.tool_results_message(results=not_run, text=WRAP_UP))
         response = llm.chat(system_prompt=config.system_prompt, messages=messages, tools=tool_definitions,
-                            max_tokens=config.max_tokens, force_answer=True)
+                            max_tokens=config.max_tokens, force_answer=True,
+                            output_format=config.output_format)
 
     if response.stop_reason == "max_tokens":
         print(f"⚠️ {config.version} stopped early: ran out of max_tokens", flush=True)
 
-    return response.text or None
+    if config.output_format is None:
+        return response.text or None
+    if response.stop_reason != "end" or not response.text:
+        return None  # cut off (max_tokens) or refused: no complete answer to parse
+    return config.output_format.model_validate_json(response.text)

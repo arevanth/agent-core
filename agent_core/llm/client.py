@@ -63,9 +63,10 @@ class LLMClient(ABC):
 
     @abstractmethod
     def chat(self, system_prompt: str, messages: list[dict], tools: list[dict], max_tokens: int,
-             force_answer: bool = False) -> LLMResponse:
+             force_answer: bool = False, output_format: type[BaseModel] | None = None) -> LLMResponse:
         """One model call. tools: name, description, input_schema each.
-        force_answer: no more tool calls, answer now."""
+        force_answer: no more tool calls, answer now.
+        output_format: if set, a text reply is JSON matching this model (tool calls are unaffected)."""
 
     @abstractmethod
     def tool_results_message(self, results: list[ToolResult], text: str = "") -> dict:

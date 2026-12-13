@@ -1,6 +1,6 @@
 [project]
 name = "agent-core"
-version = "0.1.0"
+version = "0.2.0"
 description = "Shared LLM client (provider-neutral, Claude implementation), tool-use agent loop, and Langfuse tracing."
 readme = "README.md"
 requires-python = ">=3.13"
